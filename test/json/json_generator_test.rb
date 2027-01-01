@@ -942,6 +942,21 @@ class JSONGeneratorTest < Test::Unit::TestCase
     assert_equal json, generate(data, script_safe: true, ascii_only: ascii_only)
   end
 
+  def test_escaping_options_apply_to_to_s_fallback
+    object = Object.new
+    def object.to_s
+      "</script>\u00e9"
+    end
+
+    assert_equal '["\\u003c/script>é"]', generate([object], script_safe: true)
+    assert_equal '["</script>\\u00e9"]', generate([object], ascii_only: true)
+    assert_equal '{"a":"\\u003c/script>é"}', generate({ "a" => object }, script_safe: true)
+    assert_equal '"\\u003c/script>é"', generate(object, script_safe: true)
+
+    assert_equal '["\\u003c/script>é"]', generate([:"</script>\u00e9"], script_safe: true)
+    assert_equal '["</script>\\u00e9"]', generate([:"</script>\u00e9"], ascii_only: true)
+  end
+
   def test_backslash
     data = [ '\\.(?i:gif|jpe?g|png)$' ]
     json = '["\\\\.(?i:gif|jpe?g|png)$"]'

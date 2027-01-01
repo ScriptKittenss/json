@@ -632,7 +632,7 @@ module JSON
             if state&.strict?
               Generator.strict_object_to_json(self, state) unless Generator.native_type?(self)
             else
-              to_s.to_json
+              to_s.to_json(state)
             end
           end
         end
