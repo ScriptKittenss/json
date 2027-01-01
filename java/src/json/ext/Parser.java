@@ -54,7 +54,9 @@ public class Parser extends RubyObject {
     private boolean symbolizeNames;
     private boolean freeze;
     private RubyProc onLoadProc;
-    private RubyClass decimalClass;
+    private IRubyObject decimalClass;
+    private IRubyObject decimalReceiver;
+    private String decimalMethod;
     private boolean initialized;
     BiFunction<ThreadContext, ByteList, IRubyObject> decimalFactory;
 
@@ -123,9 +125,9 @@ public class Parser extends RubyObject {
         this.freeze          = opts.getBool("freeze", false);
         this.onLoadProc      = opts.getProc("on_load");
 
-        RubyClass decimals = opts.getClass("decimal_class", null);
-        this.decimalClass = decimals == runtime.getFloat() ? null : decimals;
-        setDecimalFactory(runtime);
+        IRubyObject decimals = opts.get("decimal_class");
+        this.decimalClass = decimals == null || !decimals.isTrue() || decimals == runtime.getFloat() ? null : decimals;
+        setDecimalFactory(context);
 
         opts.ensureEmpty();
         this.initialized = true;
@@ -133,16 +135,38 @@ public class Parser extends RubyObject {
         return this;
     }
 
-    private void setDecimalFactory(Ruby runtime) {
+    private void setDecimalFactory(ThreadContext context) {
+        Ruby runtime = context.runtime;
         if (decimalClass == null) {
             this.decimalFactory = this::createFloat;
         } else if (decimalClass == runtime.getClass("BigDecimal")) {
             this.decimalFactory = this::createBigDecimal;
         } else if (decimalClass == runtime.getRational()) {
             this.decimalFactory = this::createRational;
+        } else if (decimalClass.respondsTo("try_convert")) {
+            setCustomDecimal(decimalClass, "try_convert");
+        } else if (decimalClass.respondsTo("new")) {
+            setCustomDecimal(decimalClass, "new");
+        } else if (decimalClass instanceof RubyClass) {
+            // Like the C extension, call the Kernel method named after the class, e.g. Kernel#Complex.
+            String name = ((RubyClass) decimalClass).getName();
+            int separator = name.lastIndexOf("::");
+            if (separator >= 0) {
+                setCustomDecimal(runtime.getClassFromPath(name.substring(0, separator)), name.substring(separator + 2));
+            } else {
+                setCustomDecimal(runtime.getKernel(), name);
+            }
         } else {
-            this.decimalFactory = this::createCustomDecimal;
+            // Ignored by the C extension too.
+            this.decimalClass = null;
+            this.decimalFactory = this::createFloat;
         }
+    }
+
+    private void setCustomDecimal(IRubyObject receiver, String method) {
+        this.decimalReceiver = receiver;
+        this.decimalMethod = method;
+        this.decimalFactory = this::createCustomDecimal;
     }
 
     @JRubyMethod
@@ -167,7 +191,7 @@ public class Parser extends RubyObject {
         this.freeze = orig.freeze;
         this.onLoadProc = orig.onLoadProc;
         this.decimalClass = orig.decimalClass;
-        setDecimalFactory(context.runtime);
+        setDecimalFactory(context);
         this.initialized = orig.initialized;
         return this;
     }
@@ -233,7 +257,7 @@ public class Parser extends RubyObject {
 
     private IRubyObject createCustomDecimal(final ThreadContext context, final ByteList num) {
         // The constructor may keep the string after the parser reuses its numeric view.
-        return decimalClass.newInstance(context, context.runtime.newString(num.dup()), Block.NULL_BLOCK);
+        return decimalReceiver.callMethod(context, decimalMethod, context.runtime.newString(num.dup()));
     }
 
     /**

@@ -209,6 +209,33 @@ class JSONParserTest < Test::Unit::TestCase
     assert_equal Rational(10000000000000001, 100000000000000000), value
   end
 
+  def test_parse_decimal_class_false
+    assert_equal 2.75, JSON.parse('2.75', decimal_class: false)
+  end
+
+  def test_parse_decimal_class_kernel_method
+    value = JSON.parse('2.75', decimal_class: Complex)
+    assert_instance_of Complex, value
+    assert_equal Complex('2.75'), value
+  end
+
+  def test_parse_decimal_class_try_convert
+    decimal = Class.new do
+      def self.try_convert(number)
+        "try_convert(#{number})"
+      end
+    end
+    assert_equal 'try_convert(2.75)', JSON.parse('2.75', decimal_class: decimal)
+  end
+
+  def test_parse_decimal_factory_object
+    factory = Object.new
+    def factory.new(number)
+      "new(#{number})"
+    end
+    assert_equal 'new(2.75)', JSON.parse('2.75', decimal_class: factory)
+  end
+
   def test_custom_decimal_class_can_keep_each_number
     decimal = Struct.new(:text)
     values = JSON.parse('[12.30,4.5]', decimal_class: decimal)

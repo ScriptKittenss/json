@@ -10,6 +10,7 @@
 * JRuby: report control characters in strings, NULL bytes, unexpected characters, missing object keys and trailing data with the same messages and positions as the C extension.
 * Fix a crash when a parser's `symbolize_names` changes after it has cached object names. A `JSON::Parser::Config` or `JSON::ResumableParser` made with `allocate` now raises `TypeError` when used before `#initialize` has completed, and `JSON::Parser::Config#initialize` and `#initialize_copy` raise `TypeError` on a config that is already initialized.
 * Fix `JSON.parse` and `JSON::ResumableParser` with `symbolize_names: true` raising `EncodingError` instead of `JSON::ParserError` for object keys that aren't valid UTF-8.
+* JRuby: handle the `decimal_class` parsing option like the C extension. `false` no longer raises a Java `ClassCastException`, and classes without a `new` method such as `Complex`, classes that define `try_convert`, and non-class objects that respond to `new` are now supported.
 
 ### 2026-12-22 (3.3.2)
 
